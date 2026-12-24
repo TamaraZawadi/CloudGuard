@@ -1,0 +1,64 @@
+
+import csv
+
+from cloudguard.reporters.csv_reporter import CSVReporter
+from cloudguard.models.finding import Finding
+from cloudguard.models.security_rule import SecurityRule
+
+
+def create_finding():
+    rule = SecurityRule(
+        direction="ingress",
+        protocol="tcp",
+        from_port=22,
+        to_port=22,
+        cidr="0.0.0.0/0",
+    )
+
+    return Finding(
+        group_id="sg-test-001",
+        group_name="test-group",
+        rule=rule,
+        severity="high",
+        title="SSH exposed to the internet",
+        description="SSH is accessible from any internet address.",
+        evidence="Protocol: tcp, ports: 22-22, source: 0.0.0.0/0",
+        remediation="Restrict SSH access to trusted IP addresses.",
+    )
+
+
+def test_csv_reporter_creates_report(tmp_path):
+    finding = create_finding()
+    output_file = tmp_path / "reports" / "security_report.csv"
+
+    CSVReporter().generate([finding], output_file)
+
+    assert output_file.exists()
+
+
+def test_csv_reporter_writes_correct_findings(tmp_path):
+    finding = create_finding()
+    output_file = tmp_path / "security_report.csv"
+
+    CSVReporter().generate([finding], output_file)
+
+    with output_file.open("r", newline="", encoding="utf-8") as file:
+        report = list(csv.DictReader(file))
+
+    assert len(report) == 1
+    assert report[0]["severity"] == "high"
+    assert report[0]["group_id"] == "sg-test-001"
+    assert report[0]["protocol"] == "tcp"
+    assert report[0]["from_port"] == "22"
+    assert report[0]["cidr"] == "0.0.0.0/0"
+
+
+def test_csv_reporter_handles_empty_findings(tmp_path):
+    output_file = tmp_path / "empty_report.csv"
+
+    CSVReporter().generate([], output_file)
+
+    with output_file.open("r", newline="", encoding="utf-8") as file:
+        report = list(csv.DictReader(file))
+
+    assert report == []

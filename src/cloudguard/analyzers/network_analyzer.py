@@ -1,0 +1,162 @@
+
+from cloudguard.models.finding import Finding, Severity
+from cloudguard.models.security_group import SecurityGroup
+from cloudguard.models.security_rule import SecurityRule
+from cloudguard.rules.network_rules import (
+    is_public_cidr,
+    SENSITIVE_PORTS,
+    PUBLIC_WEB_PORTS,
+)
+
+
+class NetworkAnalyzer:
+    """Analyzes security groups for publicly exposed network services."""
+
+    def analyze(self, groups: list[SecurityGroup]) -> list[Finding]:
+        """Analyze inbound rules and return security findings."""
+
+        findings = []
+
+        for group in groups:
+            for rule in group.ingress_rules:
+                if not is_public_cidr(rule.cidr):
+                    continue
+
+                findings.extend(self._analyze_public_rule(group, rule))
+
+        return findings
+
+    def _analyze_public_rule(
+        self,
+        group: SecurityGroup,
+        rule: SecurityRule,
+    ) -> list[Finding]:
+        """Analyze a single rule that allows access from the internet."""
+
+        findings = []
+        protocol = rule.protocol.lower()
+
+        # Detect rules that expose all ports or all protocols.
+        if self._exposes_all_ports(rule):
+            findings.append(
+                self._create_finding(
+                    group,
+                    rule,
+                    severity="critical",
+                    title="All ports exposed to the internet",
+                    description=(
+                        "The security group allows unrestricted inbound "
+                        "network access from the internet."
+                    ),
+                    remediation=(
+                        "Restrict inbound access to only the required "
+                        "protocols, ports and trusted source networks."
+                    ),
+                )
+            )
+            return findings
+
+        # Only TCP and UDP port-based rules are evaluated below.
+        if protocol not in ("tcp", "udp"):
+            return findings
+
+        if rule.from_port is None or rule.to_port is None:
+            return findings
+
+        # Detect exposed sensitive services.
+        for port, details in SENSITIVE_PORTS.items():
+            service = details["service"]
+            allowed_protocols = details["protocols"]
+
+            if (
+                protocol in allowed_protocols
+                and self._port_is_in_range(port, rule)
+            ):
+                findings.append(
+                    self._create_finding(
+                        group,
+                        rule,
+                        severity="high",
+                        title=f"{service} exposed to the internet",
+                        description=(
+                            f"The {service} service is accessible "
+                            "from any internet address."
+                        ),
+                        remediation=(
+                            f"Restrict {service} access to trusted "
+                            "IP addresses or private networks."
+                        ),
+                    )
+                )
+
+        # Public web services are recorded for review, not treated
+        # as automatically vulnerable.
+        if protocol == "tcp":
+            for port, service in PUBLIC_WEB_PORTS.items():
+                if self._port_is_in_range(port, rule):
+                    findings.append(
+                        self._create_finding(
+                            group,
+                            rule,
+                            severity="informational",
+                            title=f"Public {service} service",
+                            description=(
+                                f"{service} is publicly accessible. "
+                                "This may be intentional for a web server."
+                            ),
+                            remediation=(
+                                f"Confirm that public {service} access "
+                                "is required and protected appropriately."
+                            ),
+                        )
+                    )
+
+        return findings
+
+    @staticmethod
+    def _port_is_in_range(port: int, rule: SecurityRule) -> bool:
+        """Check whether a port falls within a rule's port range."""
+
+        return rule.from_port <= port <= rule.to_port
+
+    @staticmethod
+    def _exposes_all_ports(rule: SecurityRule) -> bool:
+        """Check whether a rule allows all ports or protocols."""
+
+        if rule.protocol == "-1":
+            return True
+
+        if (
+            rule.protocol.lower() in ("tcp", "udp")
+            and rule.from_port is not None
+            and rule.to_port is not None
+        ):
+            return rule.from_port <= 0 and rule.to_port >= 65535
+
+        return False
+
+    @staticmethod
+    def _create_finding(
+        group: SecurityGroup,
+        rule: SecurityRule,
+        severity: Severity,
+        title: str,
+        description: str,
+        remediation: str,
+    ) -> Finding:
+        """Create a standardized security finding."""
+
+        return Finding(
+            group_id=group.group_id,
+            group_name=group.group_name,
+            rule=rule,
+            severity=severity,
+            title=title,
+            description=description,
+            evidence=(
+                f"Protocol: {rule.protocol}, "
+                f"ports: {rule.from_port}-{rule.to_port}, "
+                f"source: {rule.cidr}"
+            ),
+            remediation=remediation,
+        )
