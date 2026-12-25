@@ -24,6 +24,8 @@ def create_finding():
         description="SSH is accessible from any internet address.",
         evidence="Protocol: tcp, ports: 22-22, source: 0.0.0.0/0",
         remediation="Restrict SSH access to trusted IP addresses.",
+        cwe_id="CWE-668",
+        cwe_name="Exposure of Resource to Wrong Sphere",
     )
 
 
@@ -62,3 +64,39 @@ def test_csv_reporter_handles_empty_findings(tmp_path):
         report = list(csv.DictReader(file))
 
     assert report == []
+
+def test_csv_reporter_includes_cwe_references(tmp_path):
+    finding = create_finding()
+    output_file = tmp_path / "cwe_report.csv"
+
+    CSVReporter().generate([finding], output_file)
+
+    with output_file.open("r", newline="", encoding="utf-8") as file:
+        report = list(csv.DictReader(file))
+
+    assert report[0]["cwe_id"] == "CWE-668"
+    assert report[0]["cwe_name"] == "Exposure of Resource to Wrong Sphere"
+
+
+def test_csv_reporter_handles_missing_cwe_references(tmp_path):
+    finding = create_finding()
+    finding = Finding(
+        group_id=finding.group_id,
+        group_name=finding.group_name,
+        rule=finding.rule,
+        severity=finding.severity,
+        title=finding.title,
+        description=finding.description,
+        evidence=finding.evidence,
+        remediation=finding.remediation,
+    )
+
+    output_file = tmp_path / "no_cwe_report.csv"
+
+    CSVReporter().generate([finding], output_file)
+
+    with output_file.open("r", newline="", encoding="utf-8") as file:
+        report = list(csv.DictReader(file))
+
+    assert report[0]["cwe_id"] == ""
+    assert report[0]["cwe_name"] == ""

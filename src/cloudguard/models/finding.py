@@ -1,3 +1,4 @@
+
 from dataclasses import dataclass
 from typing import Literal
 
@@ -25,3 +26,5 @@ class Finding:
     description: str
     evidence: str
     remediation: str
+    cwe_id: str | None = None
+    cwe_name: str | None = None

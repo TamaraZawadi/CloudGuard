@@ -24,6 +24,12 @@ PUBLIC_WEB_PORTS = {
     443: "HTTPS",
 }
 
+CWE_REFERENCES = {
+    "public_network_exposure": {
+        "id": "CWE-668",
+        "name": "Exposure of Resource to Wrong Sphere",
+    },
+}
 
 def is_public_cidr(cidr: str) -> bool:
     """Check whether a CIDR allows access from the entire internet."""

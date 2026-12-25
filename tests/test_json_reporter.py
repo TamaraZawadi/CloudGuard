@@ -6,6 +6,7 @@ from cloudguard.models.finding import Finding
 from cloudguard.models.security_rule import SecurityRule
 
 
+
 def create_finding():
     rule = SecurityRule(
         direction="ingress",
@@ -24,7 +25,10 @@ def create_finding():
         description="SSH is accessible from any internet address.",
         evidence="Protocol: tcp, ports: 22-22, source: 0.0.0.0/0",
         remediation="Restrict SSH access to trusted IP addresses.",
+        cwe_id="CWE-668",
+        cwe_name="Exposure of Resource to Wrong Sphere",
     )
+
 
 
 def test_json_reporter_creates_report(tmp_path):
@@ -61,3 +65,42 @@ def test_json_reporter_handles_empty_findings(tmp_path):
         report = json.load(file)
 
     assert report == []
+
+def test_json_reporter_includes_cwe_references(tmp_path):
+    finding = create_finding()
+    output_file = tmp_path / "cwe_report.json"
+
+    JSONReporter().generate([finding], output_file)
+
+    with output_file.open("r", encoding="utf-8") as file:
+        report = json.load(file)
+
+    assert report[0]["cwe_id"] == "CWE-668"
+    assert report[0]["cwe_name"] == (
+        "Exposure of Resource to Wrong Sphere"
+    )
+
+
+def test_json_reporter_handles_missing_cwe_references(tmp_path):
+    finding = create_finding()
+
+    finding = Finding(
+        group_id=finding.group_id,
+        group_name=finding.group_name,
+        rule=finding.rule,
+        severity=finding.severity,
+        title=finding.title,
+        description=finding.description,
+        evidence=finding.evidence,
+        remediation=finding.remediation,
+    )
+
+    output_file = tmp_path / "no_cwe_report.json"
+
+    JSONReporter().generate([finding], output_file)
+
+    with output_file.open("r", encoding="utf-8") as file:
+        report = json.load(file)
+
+    assert report[0]["cwe_id"] is None
+    assert report[0]["cwe_name"] is None

@@ -1,4 +1,5 @@
 from cloudguard.analyzers.network_analyzer import NetworkAnalyzer
+from cloudguard.collectors.simulated import SimulatedSecurityGroupCollector
 from cloudguard.models.security_group import SecurityGroup
 from cloudguard.models.security_rule import SecurityRule
 
@@ -147,3 +148,77 @@ def test_public_udp_rdp_is_detected():
     assert len(findings) == 1
     assert findings[0].severity == "high"
     assert "RDP" in findings[0].title
+
+
+def test_public_ssh_finding_has_cwe_reference():
+    findings = NetworkAnalyzer().analyze(
+        SimulatedSecurityGroupCollector().collect()
+    )
+
+    ssh_finding = next(
+        finding for finding in findings
+        if finding.title == "SSH exposed to the internet"
+    )
+
+    assert ssh_finding.cwe_id == "CWE-668"
+    assert ssh_finding.cwe_name == (
+        "Exposure of Resource to Wrong Sphere"
+    )
+
+
+def test_public_database_finding_has_cwe_reference():
+    group = SecurityGroup(
+        group_id="sg-database",
+        group_name="database-sg",
+        description="Database server",
+        vpc_id="vpc-123",
+        ingress_rules=(
+            SecurityRule(
+                direction="ingress",
+                protocol="tcp",
+                from_port=3306,
+                to_port=3306,
+                cidr="0.0.0.0/0",
+            ),
+        ),
+    )
+
+    findings = NetworkAnalyzer().analyze([group])
+
+    assert findings[0].cwe_id == "CWE-668"
+
+
+def test_public_https_finding_has_no_cwe_reference():
+    findings = NetworkAnalyzer().analyze(
+        SimulatedSecurityGroupCollector().collect()
+    )
+
+    https_finding = next(
+        finding for finding in findings
+        if finding.title == "Public HTTPS service"
+    )
+
+    assert https_finding.cwe_id is None
+    assert https_finding.cwe_name is None
+
+
+def test_all_ports_exposure_has_cwe_reference():
+    group = SecurityGroup(
+        group_id="sg-open",
+        group_name="open-sg",
+        description="Unrestricted access",
+        vpc_id="vpc-123",
+        ingress_rules=(
+            SecurityRule(
+                direction="ingress",
+                protocol="-1",
+                from_port=None,
+                to_port=None,
+                cidr="0.0.0.0/0",
+            ),
+        ),
+    )
+
+    findings = NetworkAnalyzer().analyze([group])
+
+    assert findings[0].cwe_id == "CWE-668"

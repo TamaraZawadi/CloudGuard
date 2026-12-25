@@ -26,6 +26,8 @@ class JSONReporter:
                 "description": finding.description,
                 "evidence": finding.evidence,
                 "remediation": finding.remediation,
+                "cwe_id": finding.cwe_id,
+                "cwe_name": finding.cwe_name,
                 "rule": {
                     "direction": finding.rule.direction,
                     "protocol": finding.rule.protocol,

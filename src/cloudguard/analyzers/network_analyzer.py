@@ -6,6 +6,7 @@ from cloudguard.rules.network_rules import (
     is_public_cidr,
     SENSITIVE_PORTS,
     PUBLIC_WEB_PORTS,
+    CWE_REFERENCES,
 )
 
 
@@ -52,6 +53,7 @@ class NetworkAnalyzer:
                         "Restrict inbound access to only the required "
                         "protocols, ports and trusted source networks."
                     ),
+                    cwe_key="public_network_exposure",
                 )
             )
             return findings
@@ -86,11 +88,12 @@ class NetworkAnalyzer:
                             f"Restrict {service} access to trusted "
                             "IP addresses or private networks."
                         ),
+                        cwe_key="public_network_exposure",
                     )
                 )
 
-        # Public web services are recorded for review, not treated
-        # as automatically vulnerable.
+        # Public web services are recorded for review.
+        # Public accessibility alone does not establish a vulnerability.
         if protocol == "tcp":
             for port, service in PUBLIC_WEB_PORTS.items():
                 if self._port_is_in_range(port, rule):
@@ -143,8 +146,15 @@ class NetworkAnalyzer:
         title: str,
         description: str,
         remediation: str,
+        cwe_key: str | None = None,
     ) -> Finding:
         """Create a standardized security finding."""
+
+        cwe_reference = (
+            CWE_REFERENCES.get(cwe_key)
+            if cwe_key is not None
+            else None
+        )
 
         return Finding(
             group_id=group.group_id,
@@ -159,4 +169,6 @@ class NetworkAnalyzer:
                 f"source: {rule.cidr}"
             ),
             remediation=remediation,
+            cwe_id=cwe_reference["id"] if cwe_reference else None,
+            cwe_name=cwe_reference["name"] if cwe_reference else None,
         )
