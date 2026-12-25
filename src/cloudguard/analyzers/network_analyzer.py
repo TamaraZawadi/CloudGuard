@@ -14,7 +14,7 @@ from cloudguard.rules.risk_scoring import RiskScorer
 
 
 class NetworkAnalyzer:
-    """Analyzes security groups for publicly exposed network services."""
+    """Analyzes security groups for inbound and outbound network exposure."""
 
     def __init__(self, risk_scorer: RiskScorer | None = None):
         """Initialize the analyzer with a risk scoring component."""
@@ -22,11 +22,12 @@ class NetworkAnalyzer:
         self.risk_scorer = risk_scorer or RiskScorer()
 
     def analyze(self, groups: list[SecurityGroup]) -> list[Finding]:
-        """Analyze inbound rules and return contextually scored findings."""
+        """Analyze inbound and outbound rules and return scored findings."""
 
         findings = []
 
         for group in groups:
+            # Analyze inbound traffic.
             for rule in group.ingress_rules:
                 if not is_public_cidr(rule.cidr):
                     continue
@@ -44,6 +45,26 @@ class NetworkAnalyzer:
 
                     findings.append(scored_finding)
 
+            # Analyze outbound traffic.
+            for rule in group.egress_rules:
+                if not is_public_cidr(rule.cidr):
+                    continue
+
+                if not self._exposes_all_ports(rule):
+                    continue
+
+                finding = self._analyze_unrestricted_egress(group, rule)
+
+                scored_finding = replace(
+                    finding,
+                    risk_score=self.risk_scorer.calculate_score(
+                        finding,
+                        group.criticality,
+                    ),
+                )
+
+                findings.append(scored_finding)
+
         return findings
 
     def _analyze_public_rule(
@@ -51,7 +72,7 @@ class NetworkAnalyzer:
         group: SecurityGroup,
         rule: SecurityRule,
     ) -> list[Finding]:
-        """Analyze a single rule that allows access from the internet."""
+        """Analyze a single inbound rule that allows internet access."""
 
         findings = []
         protocol = rule.protocol.lower()
@@ -112,7 +133,6 @@ class NetworkAnalyzer:
                 )
 
         # Public web services are recorded for review.
-        # Public accessibility alone does not establish a vulnerability.
         if protocol == "tcp":
             for port, service in PUBLIC_WEB_PORTS.items():
                 if self._port_is_in_range(port, rule):
@@ -134,6 +154,32 @@ class NetworkAnalyzer:
                     )
 
         return findings
+
+    def _analyze_unrestricted_egress(
+        self,
+        group: SecurityGroup,
+        rule: SecurityRule,
+    ) -> Finding:
+        """Analyze an outbound rule allowing unrestricted internet access."""
+
+        return self._create_finding(
+            group,
+            rule,
+            severity="medium",
+            title="Unrestricted outbound traffic",
+            description=(
+                "The security group allows outbound traffic to any "
+                "internet address across all ports and protocols. "
+                "This may increase the risk of unauthorized communication "
+                "or data exfiltration if the affected resource is compromised."
+            ),
+            remediation=(
+                "Review outbound connectivity requirements and restrict "
+                "egress to only the destinations, protocols and ports "
+                "required by the workload."
+            ),
+            cwe_key="public_network_exposure",
+        )
 
     @staticmethod
     def _port_is_in_range(port: int, rule: SecurityRule) -> bool:

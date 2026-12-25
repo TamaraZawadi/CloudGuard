@@ -69,6 +69,16 @@ class SimulatedSecurityGroupCollector:
                     description="SSH access from trusted IP",
                 ),
             ),
+            egress_rules=(
+                SecurityRule(
+                    direction="egress",
+                    protocol="-1",
+                    from_port=None,
+                    to_port=None,
+                    cidr="0.0.0.0/0",
+                    description="Allow all outbound traffic",
+                ),
+            ),
         )
 
         return [web_server, database, admin]
