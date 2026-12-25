@@ -1,3 +1,4 @@
+
 from cloudguard.models.security_group import SecurityGroup
 from cloudguard.models.security_rule import SecurityRule
 
@@ -13,6 +14,7 @@ class SimulatedSecurityGroupCollector:
             group_name="web-server-sg",
             description="Security group for a public web server",
             vpc_id="vpc-00000001",
+            criticality="high",
             ingress_rules=(
                 SecurityRule(
                     direction="ingress",
@@ -38,6 +40,7 @@ class SimulatedSecurityGroupCollector:
             group_name="database-sg",
             description="Security group for a private database",
             vpc_id="vpc-00000001",
+            criticality="critical",
             ingress_rules=(
                 SecurityRule(
                     direction="ingress",
@@ -55,6 +58,7 @@ class SimulatedSecurityGroupCollector:
             group_name="admin-sg",
             description="Security group for administrative access",
             vpc_id="vpc-00000001",
+            criticality="medium",
             ingress_rules=(
                 SecurityRule(
                     direction="ingress",

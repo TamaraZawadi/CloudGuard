@@ -1,3 +1,4 @@
+
 from cloudguard.analyzers.network_analyzer import NetworkAnalyzer
 from cloudguard.collectors.simulated import SimulatedSecurityGroupCollector
 from cloudguard.models.security_group import SecurityGroup
@@ -120,6 +121,7 @@ def test_detects_all_ports_exposed():
     assert len(findings) == 1
     assert findings[0].severity == "critical"
 
+
 def test_public_udp_mysql_produces_no_findings():
     rule = SecurityRule(
         direction="ingress",
@@ -223,6 +225,7 @@ def test_all_ports_exposure_has_cwe_reference():
 
     assert findings[0].cwe_id == "CWE-668"
 
+
 def test_public_ssh_finding_has_risk_score():
     groups = SimulatedSecurityGroupCollector().collect()
 
@@ -234,7 +237,7 @@ def test_public_ssh_finding_has_risk_score():
         if finding.title == "SSH exposed to the internet"
     )
 
-    assert ssh_finding.risk_score == 8.0
+    assert ssh_finding.risk_score == 9.0
 
 
 def test_all_ports_exposure_has_critical_risk_score():
@@ -274,4 +277,4 @@ def test_public_https_finding_has_informational_risk_score():
         if finding.title == "Public HTTPS service"
     )
 
-    assert https_finding.risk_score == 1.0
+    assert https_finding.risk_score == 2.0

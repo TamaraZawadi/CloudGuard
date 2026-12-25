@@ -1,3 +1,4 @@
+
 import pytest
 
 from cloudguard.rules.risk_scoring import RiskScorer
@@ -56,3 +57,65 @@ def test_calculates_correct_risk_score(
     score = RiskScorer().calculate_score(finding)
 
     assert score == expected_score
+
+
+@pytest.mark.parametrize(
+    ("criticality", "expected_score"),
+    [
+        ("low", 7.0),
+        ("medium", 8.0),
+        ("high", 9.0),
+        ("critical", 10.0),
+    ],
+)
+def test_adjusts_risk_score_based_on_asset_criticality(
+    sample_finding,
+    criticality,
+    expected_score,
+):
+    score = RiskScorer().calculate_score(
+        sample_finding,
+        criticality,
+    )
+
+    assert score == expected_score
+
+
+def test_risk_score_does_not_exceed_maximum(sample_finding):
+    critical_finding = Finding(
+        group_id=sample_finding.group_id,
+        group_name=sample_finding.group_name,
+        rule=sample_finding.rule,
+        severity="critical",
+        title=sample_finding.title,
+        description=sample_finding.description,
+        evidence=sample_finding.evidence,
+        remediation=sample_finding.remediation,
+    )
+
+    score = RiskScorer().calculate_score(
+        critical_finding,
+        "critical",
+    )
+
+    assert score == 10.0
+
+
+def test_risk_score_does_not_fall_below_zero(sample_finding):
+    low_finding = Finding(
+        group_id=sample_finding.group_id,
+        group_name=sample_finding.group_name,
+        rule=sample_finding.rule,
+        severity="informational",
+        title=sample_finding.title,
+        description=sample_finding.description,
+        evidence=sample_finding.evidence,
+        remediation=sample_finding.remediation,
+    )
+
+    score = RiskScorer().calculate_score(
+        low_finding,
+        "low",
+    )
+
+    assert score == 0.0

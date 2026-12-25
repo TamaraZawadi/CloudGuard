@@ -1,3 +1,4 @@
+
 from dataclasses import replace
 
 from cloudguard.models.finding import Finding, Severity
@@ -11,11 +12,17 @@ from cloudguard.rules.network_rules import (
 )
 from cloudguard.rules.risk_scoring import RiskScorer
 
+
 class NetworkAnalyzer:
     """Analyzes security groups for publicly exposed network services."""
 
+    def __init__(self, risk_scorer: RiskScorer | None = None):
+        """Initialize the analyzer with a risk scoring component."""
+
+        self.risk_scorer = risk_scorer or RiskScorer()
+
     def analyze(self, groups: list[SecurityGroup]) -> list[Finding]:
-        """Analyze inbound rules and return scored security findings."""
+        """Analyze inbound rules and return contextually scored findings."""
 
         findings = []
 
@@ -24,18 +31,20 @@ class NetworkAnalyzer:
                 if not is_public_cidr(rule.cidr):
                     continue
 
-                findings.extend(self._analyze_public_rule(group, rule))
+                group_findings = self._analyze_public_rule(group, rule)
 
-        # Calculate risk scores without modifying the original findings.
-        scored_findings = [
-            replace(
-                finding,
-                risk_score=self.risk_scorer.calculate_score(finding),
-            )
-            for finding in findings
-        ]
+                for finding in group_findings:
+                    scored_finding = replace(
+                        finding,
+                        risk_score=self.risk_scorer.calculate_score(
+                            finding,
+                            group.criticality,
+                        ),
+                    )
 
-        return scored_findings
+                    findings.append(scored_finding)
+
+        return findings
 
     def _analyze_public_rule(
         self,
@@ -182,7 +191,3 @@ class NetworkAnalyzer:
             cwe_id=cwe_reference["id"] if cwe_reference else None,
             cwe_name=cwe_reference["name"] if cwe_reference else None,
         )
-    def __init__(self, risk_scorer: RiskScorer | None = None):
-        """Initialize the analyzer with a risk scoring component."""
-
-        self.risk_scorer = risk_scorer or RiskScorer()
