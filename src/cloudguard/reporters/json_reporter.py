@@ -22,6 +22,7 @@ class JSONReporter:
                 "group_id": finding.group_id,
                 "group_name": finding.group_name,
                 "severity": finding.severity,
+                "risk_score": finding.risk_score,
                 "title": finding.title,
                 "description": finding.description,
                 "evidence": finding.evidence,

@@ -28,3 +28,4 @@ class Finding:
     remediation: str
     cwe_id: str | None = None
     cwe_name: str | None = None
+    risk_score: float | None = None

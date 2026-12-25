@@ -222,3 +222,56 @@ def test_all_ports_exposure_has_cwe_reference():
     findings = NetworkAnalyzer().analyze([group])
 
     assert findings[0].cwe_id == "CWE-668"
+
+def test_public_ssh_finding_has_risk_score():
+    groups = SimulatedSecurityGroupCollector().collect()
+
+    findings = NetworkAnalyzer().analyze(groups)
+
+    ssh_finding = next(
+        finding
+        for finding in findings
+        if finding.title == "SSH exposed to the internet"
+    )
+
+    assert ssh_finding.risk_score == 8.0
+
+
+def test_all_ports_exposure_has_critical_risk_score():
+    groups = [
+        SecurityGroup(
+            group_id="sg-test-001",
+            group_name="test-group",
+            description="Test security group",
+            vpc_id="vpc-test-001",
+            ingress_rules=(
+                SecurityRule(
+                    direction="ingress",
+                    protocol="-1",
+                    from_port=None,
+                    to_port=None,
+                    cidr="0.0.0.0/0",
+                ),
+            ),
+        )
+    ]
+
+    findings = NetworkAnalyzer().analyze(groups)
+
+    assert len(findings) == 1
+    assert findings[0].severity == "critical"
+    assert findings[0].risk_score == 10.0
+
+
+def test_public_https_finding_has_informational_risk_score():
+    groups = SimulatedSecurityGroupCollector().collect()
+
+    findings = NetworkAnalyzer().analyze(groups)
+
+    https_finding = next(
+        finding
+        for finding in findings
+        if finding.title == "Public HTTPS service"
+    )
+
+    assert https_finding.risk_score == 1.0

@@ -1,3 +1,4 @@
+from dataclasses import replace
 
 from cloudguard.models.finding import Finding, Severity
 from cloudguard.models.security_group import SecurityGroup
@@ -8,13 +9,13 @@ from cloudguard.rules.network_rules import (
     PUBLIC_WEB_PORTS,
     CWE_REFERENCES,
 )
-
+from cloudguard.rules.risk_scoring import RiskScorer
 
 class NetworkAnalyzer:
     """Analyzes security groups for publicly exposed network services."""
 
     def analyze(self, groups: list[SecurityGroup]) -> list[Finding]:
-        """Analyze inbound rules and return security findings."""
+        """Analyze inbound rules and return scored security findings."""
 
         findings = []
 
@@ -25,7 +26,16 @@ class NetworkAnalyzer:
 
                 findings.extend(self._analyze_public_rule(group, rule))
 
-        return findings
+        # Calculate risk scores without modifying the original findings.
+        scored_findings = [
+            replace(
+                finding,
+                risk_score=self.risk_scorer.calculate_score(finding),
+            )
+            for finding in findings
+        ]
+
+        return scored_findings
 
     def _analyze_public_rule(
         self,
@@ -172,3 +182,7 @@ class NetworkAnalyzer:
             cwe_id=cwe_reference["id"] if cwe_reference else None,
             cwe_name=cwe_reference["name"] if cwe_reference else None,
         )
+    def __init__(self, risk_scorer: RiskScorer | None = None):
+        """Initialize the analyzer with a risk scoring component."""
+
+        self.risk_scorer = risk_scorer or RiskScorer()

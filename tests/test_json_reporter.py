@@ -54,6 +54,7 @@ def test_json_reporter_writes_correct_findings(tmp_path):
     assert report[0]["group_id"] == "sg-test-001"
     assert report[0]["rule"]["protocol"] == "tcp"
     assert report[0]["rule"]["from_port"] == 22
+    assert report[0]["risk_score"] is None
 
 
 def test_json_reporter_handles_empty_findings(tmp_path):
@@ -104,3 +105,29 @@ def test_json_reporter_handles_missing_cwe_references(tmp_path):
 
     assert report[0]["cwe_id"] is None
     assert report[0]["cwe_name"] is None
+
+def test_json_reporter_includes_risk_score(tmp_path):
+    finding = create_finding()
+
+    finding = Finding(
+        group_id=finding.group_id,
+        group_name=finding.group_name,
+        rule=finding.rule,
+        severity=finding.severity,
+        title=finding.title,
+        description=finding.description,
+        evidence=finding.evidence,
+        remediation=finding.remediation,
+        cwe_id=finding.cwe_id,
+        cwe_name=finding.cwe_name,
+        risk_score=8.0,
+    )
+
+    output_file = tmp_path / "risk_report.json"
+
+    JSONReporter().generate([finding], output_file)
+
+    with output_file.open("r", encoding="utf-8") as file:
+        report = json.load(file)
+
+    assert report[0]["risk_score"] == 8.0
