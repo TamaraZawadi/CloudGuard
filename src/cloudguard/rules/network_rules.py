@@ -16,6 +16,10 @@ SENSITIVE_PORTS = {
     5432: {"service": "PostgreSQL", "protocols": {"tcp"}},
     1433: {"service": "Microsoft SQL Server", "protocols": {"tcp"}},
     27017: {"service": "MongoDB", "protocols": {"tcp"}},
+    53: {"service": "DNS", "protocols": {"udp"}},
+    123: {"service": "NTP", "protocols": {"udp"}},
+    161: {"service": "SNMP", "protocols": {"udp"}},
+    1900: {"service": "SSDP", "protocols": {"udp"}},
 }
 
 # Public web services that may be intentionally accessible.

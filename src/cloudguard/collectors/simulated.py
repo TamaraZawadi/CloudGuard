@@ -89,4 +89,22 @@ class SimulatedSecurityGroupCollector:
             ),
         )
 
-        return [web_server, database, admin]
+        udp_services = SecurityGroup(
+        group_id="sg-00000000000000004",
+        group_name="udp-services-sg",
+        description="Security group for simulated UDP services",
+        vpc_id="vpc-00000001",
+        criticality="high",
+        ingress_rules=(
+            SecurityRule(
+                direction="ingress",
+                protocol="udp",
+                from_port=161,
+                to_port=161,
+                cidr="0.0.0.0/0",
+                description="Public SNMP access",
+            ),
+        ),
+    )
+
+        return [web_server, database, admin, udp_services]
