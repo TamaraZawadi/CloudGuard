@@ -424,3 +424,34 @@ def test_duplicate_security_rules_produce_one_finding():
 
     assert len(findings) == 1
     assert "SSH" in findings[0].title
+
+def test_security_group_reference_is_not_detected_as_public():
+    rule = SecurityRule(
+        direction="ingress",
+        protocol="tcp",
+        from_port=22,
+        to_port=22,
+        cidr=None,
+        source_type="security_group",
+        source_id="sg-12345678",
+    )
+
+    findings = NetworkAnalyzer().analyze([create_group(rule)])
+
+    assert findings == []
+
+
+def test_prefix_list_reference_is_not_detected_as_public():
+    rule = SecurityRule(
+        direction="ingress",
+        protocol="tcp",
+        from_port=443,
+        to_port=443,
+        cidr=None,
+        source_type="prefix_list",
+        source_id="pl-12345678",
+    )
+
+    findings = NetworkAnalyzer().analyze([create_group(rule)])
+
+    assert findings == []

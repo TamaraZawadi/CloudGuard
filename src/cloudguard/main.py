@@ -2,10 +2,41 @@
 from pathlib import Path
 
 from cloudguard.cli.arguments import parse_arguments
+from cloudguard.config.settings import load_settings
 from cloudguard.collectors.simulated import SimulatedSecurityGroupCollector
+from cloudguard.cloud.aws_session import (
+    create_aws_session,
+    verify_aws_identity,
+)
+from cloudguard.cloud.aws_collector import AWSSecurityGroupCollector
 from cloudguard.analyzers.network_analyzer import NetworkAnalyzer
 from cloudguard.reporters.json_reporter import JSONReporter
 from cloudguard.reporters.csv_reporter import CSVReporter
+
+
+def create_collector(settings):
+    """Create the appropriate security group collector."""
+
+    if settings.mode == "simulation":
+        print("Running in simulation mode.")
+        return SimulatedSecurityGroupCollector()
+
+    if settings.mode == "aws":
+        print("Running in AWS mode.")
+
+        session = create_aws_session(settings)
+
+        print("Verifying AWS identity...")
+        identity = verify_aws_identity(session)
+
+        print(f"Connected AWS account: {identity['account']}")
+        print(f"AWS identity ARN: {identity['arn']}")
+
+        ec2_client = session.client("ec2")
+
+        return AWSSecurityGroupCollector(ec2_client)
+
+    raise ValueError(f"Unsupported CloudGuard mode: {settings.mode}")
 
 
 def run_scan(report_format: str = "both") -> None:
@@ -14,10 +45,12 @@ def run_scan(report_format: str = "both") -> None:
     project_root = Path(__file__).resolve().parents[2]
     reports_dir = project_root / "reports"
 
+    settings = load_settings()
+
     # Step 1: Collect security groups.
     print("\n[1/4] Collecting security groups...")
 
-    collector = SimulatedSecurityGroupCollector()
+    collector = create_collector(settings)
     security_groups = collector.collect()
 
     print(f"Collected {len(security_groups)} security groups.")

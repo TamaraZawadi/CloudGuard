@@ -42,8 +42,11 @@ CWE_REFERENCES = {
     },
 }
 
-def is_public_cidr(cidr: str) -> bool:
+def is_public_cidr(cidr: str | None) -> bool:
     """Check whether a CIDR allows access from the entire internet."""
+
+    if not cidr:
+        return False
 
     try:
         network = ipaddress.ip_network(cidr, strict=False)
