@@ -1,5 +1,5 @@
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from cloudguard.models.security_rule import SecurityRule
@@ -24,3 +24,4 @@ class SecurityGroup:
     ingress_rules: tuple[SecurityRule, ...] = ()
     egress_rules: tuple[SecurityRule, ...] = ()
     criticality: AssetCriticality = "medium"
+    tags: dict[str, str] = field(default_factory=dict)

@@ -215,3 +215,127 @@ def test_collect_retrieves_security_groups_from_multiple_pages():
 
     assert groups[0].group_id == "sg-page-one"
     assert groups[1].group_id == "sg-page-two"
+
+
+def test_collect_converts_aws_tags_into_dictionary():
+    session = boto3.Session(
+        aws_access_key_id="testing",
+        aws_secret_access_key="testing",
+        region_name="us-east-1",
+    )
+
+    ec2 = session.client("ec2")
+
+    response = {
+        "SecurityGroups": [
+            {
+                "GroupId": "sg-tagged",
+                "GroupName": "production-database",
+                "Description": "Production database",
+                "VpcId": "vpc-12345678",
+                "Tags": [
+                    {"Key": "Environment", "Value": "Production"},
+                    {"Key": "Criticality", "Value": "Critical"},
+                    {"Key": "Application", "Value": "Payment-Service"},
+                ],
+                "IpPermissions": [],
+                "IpPermissionsEgress": [],
+            }
+        ]
+    }
+
+    with Stubber(ec2) as stubber:
+        stubber.add_response(
+            "describe_security_groups",
+            response,
+            {},
+        )
+
+        collector = AWSSecurityGroupCollector(ec2)
+        groups = collector.collect()
+
+    assert len(groups) == 1
+
+    assert groups[0].tags == {
+        "Environment": "Production",
+        "Criticality": "Critical",
+        "Application": "Payment-Service",
+    }
+
+
+def test_collect_handles_security_groups_without_tags():
+    session = boto3.Session(
+        aws_access_key_id="testing",
+        aws_secret_access_key="testing",
+        region_name="us-east-1",
+    )
+
+    ec2 = session.client("ec2")
+
+    response = {
+        "SecurityGroups": [
+            {
+                "GroupId": "sg-untagged",
+                "GroupName": "untagged-group",
+                "Description": "Group without tags",
+                "VpcId": "vpc-12345678",
+                "IpPermissions": [],
+                "IpPermissionsEgress": [],
+            }
+        ]
+    }
+
+    with Stubber(ec2) as stubber:
+        stubber.add_response(
+            "describe_security_groups",
+            response,
+            {},
+        )
+
+        collector = AWSSecurityGroupCollector(ec2)
+        groups = collector.collect()
+
+    assert len(groups) == 1
+    assert groups[0].tags == {}
+
+
+def test_collect_ignores_incomplete_aws_tags():
+    session = boto3.Session(
+        aws_access_key_id="testing",
+        aws_secret_access_key="testing",
+        region_name="us-east-1",
+    )
+
+    ec2 = session.client("ec2")
+
+    response = {
+        "SecurityGroups": [
+            {
+                "GroupId": "sg-incomplete-tags",
+                "GroupName": "incomplete-tags-group",
+                "Description": "Group with incomplete tags",
+                "VpcId": "vpc-12345678",
+                "Tags": [
+                    {"Key": "Environment", "Value": "Production"},
+                    {"Key": "Criticality"},
+                    {"Value": "High"},
+                ],
+                "IpPermissions": [],
+                "IpPermissionsEgress": [],
+            }
+        ]
+    }
+
+    with Stubber(ec2) as stubber:
+        stubber.add_response(
+            "describe_security_groups",
+            response,
+            {},
+        )
+
+        collector = AWSSecurityGroupCollector(ec2)
+        groups = collector.collect()
+
+    assert groups[0].tags == {
+        "Environment": "Production",
+    }

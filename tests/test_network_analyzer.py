@@ -455,3 +455,81 @@ def test_prefix_list_reference_is_not_detected_as_public():
     findings = NetworkAnalyzer().analyze([create_group(rule)])
 
     assert findings == []
+
+def test_detects_combined_public_administrative_access():
+    ssh_rule = SecurityRule(
+        direction="ingress",
+        protocol="tcp",
+        from_port=22,
+        to_port=22,
+        cidr="0.0.0.0/0",
+    )
+
+    rdp_rule = SecurityRule(
+        direction="ingress",
+        protocol="tcp",
+        from_port=3389,
+        to_port=3389,
+        cidr="0.0.0.0/0",
+    )
+
+    group = SecurityGroup(
+        group_id="sg-admin-test",
+        group_name="admin-access-group",
+        description="Administrative access",
+        vpc_id="vpc-test-001",
+        ingress_rules=(ssh_rule, rdp_rule),
+    )
+
+    findings = NetworkAnalyzer().analyze([group])
+
+    combined_finding = next(
+        (
+            finding for finding in findings
+            if finding.title
+            == "Multiple administrative services exposed to the internet"
+        ),
+        None,
+    )
+
+    assert combined_finding is not None
+    assert combined_finding.severity == "high"
+    assert "SSH" in combined_finding.description
+    assert "RDP" in combined_finding.description
+
+def test_does_not_combine_admin_services_from_different_groups():
+    ssh_group = create_group(
+        SecurityRule(
+            direction="ingress",
+            protocol="tcp",
+            from_port=22,
+            to_port=22,
+            cidr="0.0.0.0/0",
+        )
+    )
+
+    rdp_group = SecurityGroup(
+        group_id="sg-test-002",
+        group_name="rdp-group",
+        description="RDP access",
+        vpc_id="vpc-test-001",
+        ingress_rules=(
+            SecurityRule(
+                direction="ingress",
+                protocol="tcp",
+                from_port=3389,
+                to_port=3389,
+                cidr="0.0.0.0/0",
+            ),
+        ),
+    )
+
+    findings = NetworkAnalyzer().analyze([ssh_group, rdp_group])
+
+    combined_findings = [
+        finding for finding in findings
+        if finding.title
+        == "Multiple administrative services exposed to the internet"
+    ]
+
+    assert combined_findings == []

@@ -1,6 +1,7 @@
 
 from dataclasses import replace
 
+from cloudguard.analyzers.asset_context import AssetContextResolver
 from cloudguard.models.finding import Finding, Severity
 from cloudguard.models.security_group import SecurityGroup
 from cloudguard.models.security_rule import SecurityRule
@@ -12,15 +13,29 @@ from cloudguard.rules.network_rules import (
     CWE_REFERENCES,
 )
 from cloudguard.rules.risk_scoring import RiskScorer
+from cloudguard.rules.remediation import RemediationAdvisor
 
 
 class NetworkAnalyzer:
     """Analyze security groups for potentially exposed network services."""
 
-    def __init__(self, risk_scorer: RiskScorer | None = None):
-        """Initialize the analyzer with an optional risk scorer."""
+    def __init__(
+        self,
+        risk_scorer: RiskScorer | None = None,
+        asset_context_resolver: AssetContextResolver | None = None,
+        remediation_advisor: RemediationAdvisor | None = None,
+    ):
+        """Initialize the analyzer and its supporting services."""
 
         self.risk_scorer = risk_scorer or RiskScorer()
+
+        self.asset_context_resolver = (
+            asset_context_resolver or AssetContextResolver()
+        )
+
+        self.remediation_advisor = (
+            remediation_advisor or RemediationAdvisor()
+        )
 
     def analyze(self, groups: list[SecurityGroup]) -> list[Finding]:
         """Analyze security groups and return identified findings."""
@@ -28,6 +43,11 @@ class NetworkAnalyzer:
         findings = []
 
         for group in groups:
+            # Resolve asset criticality using tags or the group default.
+            asset_criticality = (
+                self.asset_context_resolver.resolve_criticality(group)
+            )
+
             # Analyze publicly accessible inbound rules.
             for rule in group.ingress_rules:
                 if is_public_cidr(rule.cidr):
@@ -38,10 +58,25 @@ class NetworkAnalyzer:
                             finding,
                             risk_score=self.risk_scorer.calculate_score(
                                 finding,
-                                group.criticality,
+                                asset_criticality,
                             ),
                         )
                         findings.append(scored_finding)
+
+            # Detect combinations of publicly exposed administrative services.
+            combined_finding = (
+                self._analyze_combined_administrative_access(group)
+            )
+
+            if combined_finding is not None:
+                scored_finding = replace(
+                    combined_finding,
+                    risk_score=self.risk_scorer.calculate_score(
+                        combined_finding,
+                        asset_criticality,
+                    ),
+                )
+                findings.append(scored_finding)
 
             # Analyze unrestricted outbound rules.
             for rule in group.egress_rules:
@@ -56,7 +91,7 @@ class NetworkAnalyzer:
                             finding,
                             risk_score=self.risk_scorer.calculate_score(
                                 finding,
-                                group.criticality,
+                                asset_criticality,
                             ),
                         )
                         findings.append(scored_finding)
@@ -111,11 +146,9 @@ class NetworkAnalyzer:
                         "The security group allows unrestricted inbound "
                         "network access from the internet."
                     ),
-                    remediation=(
-                        "Restrict inbound access to only the required "
-                        "protocols, ports and trusted source networks."
-                    ),
+                    remediation="",
                     cwe_key="public_network_exposure",
+                    remediation_category="all_ports_exposed",
                 )
             )
             return findings
@@ -140,11 +173,9 @@ class NetworkAnalyzer:
                         "internet address. Review whether this "
                         "exposure is necessary."
                     ),
-                    remediation=(
-                        f"Restrict {service} traffic to the "
-                        "specific types and sources required."
-                    ),
+                    remediation="",
                     cwe_key="public_network_exposure",
+                    remediation_category="public_non_port_protocol",
                 )
             )
 
@@ -165,11 +196,9 @@ class NetworkAnalyzer:
                         "internet address. Review whether this "
                         "protocol exposure is necessary."
                     ),
-                    remediation=(
-                        f"Restrict {service} traffic to trusted "
-                        "network peers and required communication paths."
-                    ),
+                    remediation="",
                     cwe_key="public_network_exposure",
+                    remediation_category="public_non_port_protocol",
                 )
             )
 
@@ -193,11 +222,9 @@ class NetworkAnalyzer:
                         "ports to the internet. This increases the "
                         "potential attack surface."
                     ),
-                    remediation=(
-                        "Reduce the exposed port range to only the "
-                        "specific ports required by the application."
-                    ),
+                    remediation="",
                     cwe_key="public_network_exposure",
+                    remediation_category="broad_port_range",
                 )
             )
             return findings
@@ -228,11 +255,9 @@ class NetworkAnalyzer:
                             f"The {service} service is accessible "
                             "from any internet address."
                         ),
-                        remediation=(
-                            f"Restrict {service} access to trusted "
-                            "IP addresses or private networks."
-                        ),
+                        remediation="",
                         cwe_key="public_network_exposure",
+                        remediation_category="sensitive_service_exposed",
                     )
                 )
 
@@ -250,14 +275,78 @@ class NetworkAnalyzer:
                                 f"{service} is publicly accessible. "
                                 "This may be intentional for a web server."
                             ),
-                            remediation=(
-                                f"Confirm that public {service} access "
-                                "is required and protected appropriately."
-                            ),
+                            remediation="",
+                            remediation_category="public_web_service",
                         )
                     )
 
         return findings
+
+    def _analyze_combined_administrative_access(
+        self,
+        group: SecurityGroup,
+    ) -> Finding | None:
+        """Detect publicly exposed SSH and RDP in the same group."""
+
+        # Avoid duplicate findings when one rule already exposes
+        # both administrative services.
+        for rule in group.ingress_rules:
+            if (
+                is_public_cidr(rule.cidr)
+                and (
+                    self._exposes_all_ports(rule)
+                    or (
+                        self._port_is_in_range(22, rule)
+                        and self._port_is_in_range(3389, rule)
+                    )
+                )
+            ):
+                return None
+
+        ssh_rule = None
+        rdp_rule = None
+
+        for rule in group.ingress_rules:
+            if not is_public_cidr(rule.cidr):
+                continue
+
+            if rule.protocol.lower() != "tcp":
+                continue
+
+            if self._port_is_in_range(22, rule):
+                ssh_rule = rule
+
+            if self._port_is_in_range(3389, rule):
+                rdp_rule = rule
+
+        if ssh_rule is None or rdp_rule is None:
+            return None
+
+        finding = self._create_finding(
+            group,
+            ssh_rule,
+            severity="high",
+            title=(
+                "Multiple administrative services exposed to the internet"
+            ),
+            description=(
+                "Both SSH and RDP are publicly accessible in this "
+                "security group. Exposing multiple administrative "
+                "services increases the attack surface and the "
+                "potential for unauthorized access."
+            ),
+            remediation="",
+            cwe_key="public_network_exposure",
+            remediation_category="combined_admin_access",
+        )
+
+        return replace(
+            finding,
+            evidence=(
+                f"SSH: TCP port 22 from {ssh_rule.cidr}; "
+                f"RDP: TCP port 3389 from {rdp_rule.cidr}"
+            ),
+        )
 
     def _analyze_unrestricted_egress(
         self,
@@ -276,11 +365,9 @@ class NetworkAnalyzer:
                 "entire internet without meaningful port or protocol "
                 "restrictions."
             ),
-            remediation=(
-                "Restrict outbound traffic to the destinations, "
-                "protocols and ports required by the application."
-            ),
+            remediation="",
             cwe_key="public_network_exposure",
+            remediation_category="unrestricted_egress",
         )
 
     @staticmethod
@@ -305,8 +392,8 @@ class NetworkAnalyzer:
             and rule.to_port == 65535
         )
 
-    @staticmethod
     def _create_finding(
+        self,
         group: SecurityGroup,
         rule: SecurityRule,
         severity: Severity,
@@ -314,10 +401,16 @@ class NetworkAnalyzer:
         description: str,
         remediation: str,
         cwe_key: str | None = None,
+        remediation_category: str | None = None,
     ) -> Finding:
         """Create a standardized security finding."""
 
         cwe_reference = CWE_REFERENCES.get(cwe_key) if cwe_key else None
+
+        if remediation_category:
+            remediation = self.remediation_advisor.get_recommendation(
+                remediation_category
+            )
 
         return Finding(
             group_id=group.group_id,

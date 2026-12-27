@@ -18,6 +18,7 @@ class CSVReporter:
         fieldnames = [
             "group_id",
             "group_name",
+            "resource_type",
             "severity",
             "risk_score",
             "title",
@@ -45,9 +46,12 @@ class CSVReporter:
             writer.writeheader()
 
             for finding in findings:
+                rule = finding.rule
+
                 writer.writerow({
                     "group_id": finding.group_id,
                     "group_name": finding.group_name,
+                    "resource_type": finding.resource_type,
                     "severity": finding.severity,
                     "risk_score": finding.risk_score,
                     "title": finding.title,
@@ -56,9 +60,9 @@ class CSVReporter:
                     "remediation": finding.remediation,
                     "cwe_id": finding.cwe_id,
                     "cwe_name": finding.cwe_name,
-                    "direction": finding.rule.direction,
-                    "protocol": finding.rule.protocol,
-                    "from_port": finding.rule.from_port,
-                    "to_port": finding.rule.to_port,
-                    "cidr": finding.rule.cidr,
+                    "direction": rule.direction if rule else None,
+                    "protocol": rule.protocol if rule else None,
+                    "from_port": rule.from_port if rule else None,
+                    "to_port": rule.to_port if rule else None,
+                    "cidr": rule.cidr if rule else None,
                 })

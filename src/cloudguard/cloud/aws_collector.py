@@ -32,6 +32,13 @@ class AWSSecurityGroupCollector:
                     "egress",
                 )
 
+                # Convert AWS tags into a dictionary.
+                tags = {
+                    tag["Key"]: tag["Value"]
+                    for tag in aws_group.get("Tags", [])
+                    if "Key" in tag and "Value" in tag
+                }
+
                 group = SecurityGroup(
                     group_id=aws_group["GroupId"],
                     group_name=aws_group["GroupName"],
@@ -39,6 +46,7 @@ class AWSSecurityGroupCollector:
                     vpc_id=aws_group.get("VpcId"),
                     ingress_rules=tuple(ingress_rules),
                     egress_rules=tuple(egress_rules),
+                    tags=tags,
                 )
 
                 groups.append(group)

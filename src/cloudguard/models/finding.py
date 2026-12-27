@@ -20,7 +20,7 @@ class Finding:
 
     group_id: str
     group_name: str
-    rule: SecurityRule
+    rule: SecurityRule | None
     severity: Severity
     title: str
     description: str
@@ -29,3 +29,4 @@ class Finding:
     cwe_id: str | None = None
     cwe_name: str | None = None
     risk_score: float | None = None
+    resource_type: str = "security_group"
