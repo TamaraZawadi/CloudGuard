@@ -1,12 +1,19 @@
 
+import logging
 from pathlib import Path
+
+import sys
+from botocore.exceptions import BotoCoreError, ClientError
 
 from cloudguard.cli.arguments import parse_arguments
 from cloudguard.config.settings import load_settings
+from cloudguard.config.logging_config import configure_logging
+
 from cloudguard.collectors.simulated import SimulatedSecurityGroupCollector
 from cloudguard.collectors.simulated_network_interface import (
     SimulatedNetworkInterfaceCollector,
 )
+
 from cloudguard.cloud.aws_session import (
     create_aws_session,
     verify_aws_identity,
@@ -15,20 +22,25 @@ from cloudguard.cloud.aws_collector import AWSSecurityGroupCollector
 from cloudguard.cloud.aws_network_interface_collector import (
     AWSNetworkInterfaceCollector,
 )
+
 from cloudguard.analyzers.network_analyzer import NetworkAnalyzer
 from cloudguard.analyzers.unused_group_analyzer import (
     UnusedSecurityGroupAnalyzer,
 )
+from cloudguard.analyzers.posture_analyzer import SecurityPostureAnalyzer
+
 from cloudguard.reporters.json_reporter import JSONReporter
 from cloudguard.reporters.csv_reporter import CSVReporter
-from cloudguard.analyzers.posture_analyzer import SecurityPostureAnalyzer
+
+
+logger = logging.getLogger(__name__)
 
 
 def create_collectors(settings):
     """Create the appropriate collectors for the selected mode."""
 
     if settings.mode == "simulation":
-        print("Running in simulation mode.")
+        logger.info("Running in simulation mode.")
 
         return (
             SimulatedSecurityGroupCollector(),
@@ -36,15 +48,21 @@ def create_collectors(settings):
         )
 
     if settings.mode == "aws":
-        print("Running in AWS mode.")
+        logger.info("Running in AWS mode.")
 
         session = create_aws_session(settings)
 
-        print("Verifying AWS identity...")
+        logger.info("Verifying AWS identity...")
         identity = verify_aws_identity(session)
 
-        print(f"Connected AWS account: {identity['account']}")
-        print(f"AWS identity ARN: {identity['arn']}")
+        logger.info(
+            "Connected AWS account: %s",
+            identity["account"],
+        )
+        logger.info(
+            "AWS identity ARN: %s",
+            identity["arn"],
+        )
 
         ec2_client = session.client("ec2")
 
@@ -55,12 +73,14 @@ def create_collectors(settings):
 
     raise ValueError(f"Unsupported CloudGuard mode: {settings.mode}")
 
+
 def create_collector(settings):
     """Create and return only the security group collector."""
 
     group_collector, _ = create_collectors(settings)
 
     return group_collector
+
 
 def run_scan(report_format: str = "both") -> None:
     """Execute the CloudGuard security assessment workflow."""
@@ -71,18 +91,26 @@ def run_scan(report_format: str = "both") -> None:
     settings = load_settings()
 
     # Step 1: Collect security groups and network interfaces.
-    print("\n[1/4] Collecting security groups and network interfaces...")
+    logger.info(
+        "[1/4] Collecting security groups and network interfaces..."
+    )
 
     group_collector, interface_collector = create_collectors(settings)
 
     security_groups = group_collector.collect()
     network_interfaces = interface_collector.collect()
 
-    print(f"Collected {len(security_groups)} security groups.")
-    print(f"Collected {len(network_interfaces)} network interfaces.")
+    logger.info(
+        "Collected %s security groups.",
+        len(security_groups),
+    )
+    logger.info(
+        "Collected %s network interfaces.",
+        len(network_interfaces),
+    )
 
     # Step 2: Analyze network exposure and unused security groups.
-    print("\n[2/4] Analyzing network security...")
+    logger.info("[2/4] Analyzing network security...")
 
     network_findings = NetworkAnalyzer().analyze(security_groups)
 
@@ -99,24 +127,27 @@ def run_scan(report_format: str = "both") -> None:
         total_resources=len(security_groups),
     )
 
-    print(f"Analysis complete. Found {len(findings)} findings.")
+    logger.info(
+        "Analysis complete. Found %s findings.",
+        len(findings),
+    )
 
     # Step 3: Generate selected reports.
     if report_format in ("json", "both"):
-        print("\nGenerating JSON report...")
+        logger.info("Generating JSON report...")
 
         json_path = reports_dir / "security_report.json"
         JSONReporter().generate(findings, json_path)
 
-        print(f"JSON report saved to: {json_path}")
+        logger.info("JSON report saved to: %s", json_path)
 
     if report_format in ("csv", "both"):
-        print("\nGenerating CSV report...")
+        logger.info("Generating CSV report...")
 
         csv_path = reports_dir / "security_report.csv"
         CSVReporter().generate(findings, csv_path)
 
-        print(f"CSV report saved to: {csv_path}")
+        logger.info("CSV report saved to: %s", csv_path)
 
     # Step 4: Display findings summary.
     print("\n========== CLOUDGUARD SCAN SUMMARY ==========")
@@ -131,6 +162,7 @@ def run_scan(report_format: str = "both") -> None:
     else:
         print("No security findings detected.")
 
+    # Display overall security posture.
     print("\n========== SECURITY POSTURE SUMMARY ==========")
 
     print(f"Security groups assessed: {posture.total_resources}")
@@ -153,8 +185,15 @@ def main() -> None:
     """Application entry point."""
 
     args = parse_arguments()
-    run_scan(report_format=args.format)
+    configure_logging(args.log_level)
 
+    try:
+        run_scan(report_format=args.format)
 
+    except (RuntimeError, ValueError, BotoCoreError, ClientError, OSError) as error:
+        logger.error("CloudGuard scan failed: %s", error)
+        sys.exit(1)
+        
 if __name__ == "__main__":
     main()
+

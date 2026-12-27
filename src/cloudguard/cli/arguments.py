@@ -20,4 +20,12 @@ def parse_arguments() -> argparse.Namespace:
         help="Report format to generate (default: both).",
     )
 
+    parser.add_argument(
+        "--log-level",
+        choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"],
+        default="INFO",
+        type=str.upper,
+        help="Logging verbosity (default: INFO).",
+    )
+
     return parser.parse_args()

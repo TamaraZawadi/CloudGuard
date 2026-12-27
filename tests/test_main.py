@@ -3,6 +3,9 @@ from unittest.mock import Mock, patch
 from cloudguard.main import run_scan
 from cloudguard.config.settings import Settings
 
+import pytest
+
+from cloudguard.main import main, run_scan
 
 @patch("cloudguard.main.CSVReporter")
 @patch("cloudguard.main.JSONReporter")
@@ -64,3 +67,18 @@ def test_run_scan_generates_security_posture(
 
     mock_json_reporter.return_value.generate.assert_called_once()
     mock_csv_reporter.return_value.generate.assert_called_once()
+
+def test_main_handles_scan_failure():
+    args = Mock(format="both", log_level="INFO")
+
+    with patch("cloudguard.main.parse_arguments", return_value=args), \
+         patch("cloudguard.main.configure_logging"), \
+         patch(
+             "cloudguard.main.run_scan",
+             side_effect=RuntimeError("AWS connection failed"),
+         ):
+
+        with pytest.raises(SystemExit) as error:
+            main()
+
+    assert error.value.code == 1

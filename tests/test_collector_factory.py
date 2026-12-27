@@ -1,4 +1,4 @@
-
+import pytest
 from unittest.mock import Mock, patch
 
 from cloudguard.config.settings import Settings
@@ -46,14 +46,11 @@ def test_aws_mode_returns_aws_collector(
     mock_verify_identity.assert_called_once_with(mock_session)
     mock_session.client.assert_called_once_with("ec2")
 
-import pytest
 
 
 def test_unsupported_mode_raises_error():
-    settings = Settings(mode="invalid")
-
     with pytest.raises(
         ValueError,
-        match="Unsupported CloudGuard mode",
+        match="Mode must be either 'simulation' or 'aws'",
     ):
-        create_collector(settings)
+        Settings(mode="invalid")
