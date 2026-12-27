@@ -32,6 +32,14 @@ class SimulatedSecurityGroupCollector:
                     cidr="0.0.0.0/0",
                     description="HTTPS access",
                 ),
+                SecurityRule(
+                    direction="ingress",
+                    protocol="tcp",
+                    from_port=8000,
+                    to_port=8100,
+                    cidr="0.0.0.0/0",
+                    description="Simulated broad public TCP port range",
+                ),
             ),
         )
 

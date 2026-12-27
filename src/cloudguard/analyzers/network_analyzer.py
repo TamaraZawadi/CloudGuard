@@ -98,6 +98,33 @@ class NetworkAnalyzer:
             )
             return findings
 
+                # Detect overly broad public port ranges.
+        if (
+            protocol in ("tcp", "udp")
+            and rule.from_port is not None
+            and rule.to_port is not None
+            and rule.to_port - rule.from_port + 1 > 100
+        ):
+            findings.append(
+                self._create_finding(
+                    group,
+                    rule,
+                    severity="medium",
+                    title="Overly permissive public port range",
+                    description=(
+                        "The security group exposes a broad range of "
+                        "ports to the internet. This increases the "
+                        "potential attack surface."
+                    ),
+                    remediation=(
+                        "Reduce the exposed port range to only the "
+                        "specific ports required by the application."
+                    ),
+                    cwe_key="public_network_exposure",
+                )
+            )
+            return findings
+
         # Only TCP and UDP port-based rules are evaluated below.
         if protocol not in ("tcp", "udp"):
             return findings
