@@ -28,6 +28,13 @@ PUBLIC_WEB_PORTS = {
     443: "HTTPS",
 }
 
+# IP protocols that do not use TCP or UDP ports.
+NON_PORT_PROTOCOLS = {
+    "47": "GRE",
+    "50": "ESP",
+    "51": "AH",
+}
+
 CWE_REFERENCES = {
     "public_network_exposure": {
         "id": "CWE-668",

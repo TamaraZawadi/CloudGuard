@@ -8,64 +8,86 @@ from cloudguard.rules.network_rules import (
     is_public_cidr,
     SENSITIVE_PORTS,
     PUBLIC_WEB_PORTS,
+    NON_PORT_PROTOCOLS,
     CWE_REFERENCES,
 )
 from cloudguard.rules.risk_scoring import RiskScorer
 
 
 class NetworkAnalyzer:
-    """Analyzes security groups for inbound and outbound network exposure."""
+    """Analyze security groups for potentially exposed network services."""
 
     def __init__(self, risk_scorer: RiskScorer | None = None):
-        """Initialize the analyzer with a risk scoring component."""
+        """Initialize the analyzer with an optional risk scorer."""
 
         self.risk_scorer = risk_scorer or RiskScorer()
 
     def analyze(self, groups: list[SecurityGroup]) -> list[Finding]:
-        """Analyze inbound and outbound rules and return scored findings."""
+        """Analyze security groups and return identified findings."""
 
         findings = []
 
         for group in groups:
-            # Analyze inbound traffic.
+            # Analyze publicly accessible inbound rules.
             for rule in group.ingress_rules:
-                if not is_public_cidr(rule.cidr):
-                    continue
+                if is_public_cidr(rule.cidr):
+                    rule_findings = self._analyze_public_rule(group, rule)
 
-                group_findings = self._analyze_public_rule(group, rule)
-
-                for finding in group_findings:
-                    scored_finding = replace(
-                        finding,
-                        risk_score=self.risk_scorer.calculate_score(
+                    for finding in rule_findings:
+                        scored_finding = replace(
                             finding,
-                            group.criticality,
-                        ),
-                    )
+                            risk_score=self.risk_scorer.calculate_score(
+                                finding,
+                                group.criticality,
+                            ),
+                        )
+                        findings.append(scored_finding)
 
-                    findings.append(scored_finding)
-
-            # Analyze outbound traffic.
+            # Analyze unrestricted outbound rules.
             for rule in group.egress_rules:
-                if not is_public_cidr(rule.cidr):
-                    continue
+                if is_public_cidr(rule.cidr):
+                    if self._exposes_all_ports(rule):
+                        finding = self._analyze_unrestricted_egress(
+                            group,
+                            rule,
+                        )
 
-                if not self._exposes_all_ports(rule):
-                    continue
+                        scored_finding = replace(
+                            finding,
+                            risk_score=self.risk_scorer.calculate_score(
+                                finding,
+                                group.criticality,
+                            ),
+                        )
+                        findings.append(scored_finding)
 
-                finding = self._analyze_unrestricted_egress(group, rule)
+        return self._deduplicate_findings(findings)
 
-                scored_finding = replace(
-                    finding,
-                    risk_score=self.risk_scorer.calculate_score(
-                        finding,
-                        group.criticality,
-                    ),
-                )
+    @staticmethod
+    def _deduplicate_findings(
+        findings: list[Finding],
+    ) -> list[Finding]:
+        """Remove duplicate findings while preserving their order."""
 
-                findings.append(scored_finding)
+        unique_findings = []
+        seen = set()
 
-        return findings
+        for finding in findings:
+            key = (
+                finding.group_id,
+                finding.rule.direction,
+                finding.rule.protocol,
+                finding.rule.from_port,
+                finding.rule.to_port,
+                finding.rule.cidr,
+                finding.title,
+            )
+
+            if key not in seen:
+                seen.add(key)
+                unique_findings.append(finding)
+
+        return unique_findings
 
     def _analyze_public_rule(
         self,
@@ -98,7 +120,62 @@ class NetworkAnalyzer:
             )
             return findings
 
-                # Detect overly broad public port ranges.
+        # Detect publicly exposed ICMP and ICMPv6 traffic.
+        icmp_protocols = {
+            "1": "ICMP",
+            "58": "ICMPv6",
+        }
+
+        if protocol in icmp_protocols:
+            service = icmp_protocols[protocol]
+
+            findings.append(
+                self._create_finding(
+                    group,
+                    rule,
+                    severity="medium",
+                    title=f"Public {service} traffic",
+                    description=(
+                        f"{service} traffic is allowed from any "
+                        "internet address. Review whether this "
+                        "exposure is necessary."
+                    ),
+                    remediation=(
+                        f"Restrict {service} traffic to the "
+                        "specific types and sources required."
+                    ),
+                    cwe_key="public_network_exposure",
+                )
+            )
+
+            return findings
+
+        # Detect publicly exposed GRE, ESP and AH protocols.
+        if protocol in NON_PORT_PROTOCOLS:
+            service = NON_PORT_PROTOCOLS[protocol]
+
+            findings.append(
+                self._create_finding(
+                    group,
+                    rule,
+                    severity="medium",
+                    title=f"Public {service} traffic",
+                    description=(
+                        f"{service} traffic is allowed from any "
+                        "internet address. Review whether this "
+                        "protocol exposure is necessary."
+                    ),
+                    remediation=(
+                        f"Restrict {service} traffic to trusted "
+                        "network peers and required communication paths."
+                    ),
+                    cwe_key="public_network_exposure",
+                )
+            )
+
+            return findings
+
+        # Detect overly broad public port ranges.
         if (
             protocol in ("tcp", "udp")
             and rule.from_port is not None
@@ -187,7 +264,7 @@ class NetworkAnalyzer:
         group: SecurityGroup,
         rule: SecurityRule,
     ) -> Finding:
-        """Analyze an outbound rule allowing unrestricted internet access."""
+        """Create a finding for unrestricted outbound traffic."""
 
         return self._create_finding(
             group,
@@ -195,15 +272,13 @@ class NetworkAnalyzer:
             severity="medium",
             title="Unrestricted outbound traffic",
             description=(
-                "The security group allows outbound traffic to any "
-                "internet address across all ports and protocols. "
-                "This may increase the risk of unauthorized communication "
-                "or data exfiltration if the affected resource is compromised."
+                "The security group allows outbound traffic to the "
+                "entire internet without meaningful port or protocol "
+                "restrictions."
             ),
             remediation=(
-                "Review outbound connectivity requirements and restrict "
-                "egress to only the destinations, protocols and ports "
-                "required by the workload."
+                "Restrict outbound traffic to the destinations, "
+                "protocols and ports required by the application."
             ),
             cwe_key="public_network_exposure",
         )
@@ -212,23 +287,23 @@ class NetworkAnalyzer:
     def _port_is_in_range(port: int, rule: SecurityRule) -> bool:
         """Check whether a port falls within a rule's port range."""
 
+        if rule.from_port is None or rule.to_port is None:
+            return False
+
         return rule.from_port <= port <= rule.to_port
 
     @staticmethod
     def _exposes_all_ports(rule: SecurityRule) -> bool:
-        """Check whether a rule allows all ports or protocols."""
+        """Check whether a rule exposes all ports or all protocols."""
 
         if rule.protocol == "-1":
             return True
 
-        if (
+        return (
             rule.protocol.lower() in ("tcp", "udp")
-            and rule.from_port is not None
-            and rule.to_port is not None
-        ):
-            return rule.from_port <= 0 and rule.to_port >= 65535
-
-        return False
+            and rule.from_port == 0
+            and rule.to_port == 65535
+        )
 
     @staticmethod
     def _create_finding(
@@ -242,11 +317,7 @@ class NetworkAnalyzer:
     ) -> Finding:
         """Create a standardized security finding."""
 
-        cwe_reference = (
-            CWE_REFERENCES.get(cwe_key)
-            if cwe_key is not None
-            else None
-        )
+        cwe_reference = CWE_REFERENCES.get(cwe_key) if cwe_key else None
 
         return Finding(
             group_id=group.group_id,

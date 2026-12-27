@@ -278,3 +278,149 @@ def test_public_https_finding_has_informational_risk_score():
     )
 
     assert https_finding.risk_score == 2.0
+
+def test_detects_public_ipv6_rdp():
+    rule = SecurityRule(
+        direction="ingress",
+        protocol="tcp",
+        from_port=3389,
+        to_port=3389,
+        cidr="::/0",
+    )
+
+    findings = NetworkAnalyzer().analyze([create_group(rule)])
+
+    assert len(findings) == 1
+    assert findings[0].severity == "high"
+    assert "RDP" in findings[0].title
+
+
+def test_restricted_ipv6_ssh_produces_no_findings():
+    rule = SecurityRule(
+        direction="ingress",
+        protocol="tcp",
+        from_port=22,
+        to_port=22,
+        cidr="2001:db8:1234::/48",
+    )
+
+    findings = NetworkAnalyzer().analyze([create_group(rule)])
+
+    assert findings == []
+
+def test_detects_public_icmp():
+    rule = SecurityRule(
+        direction="ingress",
+        protocol="1",
+        from_port=8,
+        to_port=0,
+        cidr="0.0.0.0/0",
+    )
+
+    findings = NetworkAnalyzer().analyze([create_group(rule)])
+
+    assert len(findings) == 1
+    assert findings[0].severity == "medium"
+    assert "ICMP" in findings[0].title
+
+
+def test_detects_public_icmpv6():
+    rule = SecurityRule(
+        direction="ingress",
+        protocol="58",
+        from_port=128,
+        to_port=0,
+        cidr="::/0",
+    )
+
+    findings = NetworkAnalyzer().analyze([create_group(rule)])
+
+    assert len(findings) == 1
+    assert findings[0].severity == "medium"
+    assert "ICMPv6" in findings[0].title
+
+def test_public_gre_is_not_misclassified_as_icmp():
+    rule = SecurityRule(
+        direction="ingress",
+        protocol="47",
+        from_port=None,
+        to_port=None,
+        cidr="0.0.0.0/0",
+    )
+
+    findings = NetworkAnalyzer().analyze([create_group(rule)])
+
+    assert len(findings) == 1
+    assert "GRE" in findings[0].title
+    assert "ICMP" not in findings[0].title
+
+def test_detects_public_gre():
+    rule = SecurityRule(
+        direction="ingress",
+        protocol="47",
+        from_port=None,
+        to_port=None,
+        cidr="0.0.0.0/0",
+    )
+
+    findings = NetworkAnalyzer().analyze([create_group(rule)])
+
+    assert len(findings) == 1
+    assert findings[0].severity == "medium"
+    assert "GRE" in findings[0].title
+
+
+def test_detects_public_esp():
+    rule = SecurityRule(
+        direction="ingress",
+        protocol="50",
+        from_port=None,
+        to_port=None,
+        cidr="0.0.0.0/0",
+    )
+
+    findings = NetworkAnalyzer().analyze([create_group(rule)])
+
+    assert len(findings) == 1
+    assert findings[0].severity == "medium"
+    assert "ESP" in findings[0].title
+
+
+def test_detects_public_ah():
+    rule = SecurityRule(
+        direction="ingress",
+        protocol="51",
+        from_port=None,
+        to_port=None,
+        cidr="0.0.0.0/0",
+    )
+
+    findings = NetworkAnalyzer().analyze([create_group(rule)])
+
+    assert len(findings) == 1
+    assert findings[0].severity == "medium"
+    assert "AH" in findings[0].title
+
+def test_duplicate_security_rules_produce_one_finding():
+    rule = SecurityRule(
+        direction="ingress",
+        protocol="tcp",
+        from_port=22,
+        to_port=22,
+        cidr="0.0.0.0/0",
+    )
+
+    group = create_group(rule)
+
+    duplicate_group = SecurityGroup(
+        group_id=group.group_id,
+        group_name=group.group_name,
+        description=group.description,
+        vpc_id=group.vpc_id,
+        ingress_rules=(rule, rule),
+    )
+
+    findings = NetworkAnalyzer().analyze([duplicate_group])
+
+    assert len(findings) == 1
+    assert "SSH" in findings[0].title
