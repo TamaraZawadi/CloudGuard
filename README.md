@@ -2,20 +2,17 @@
 
 **Automated AWS Network Exposure Detection and Security Assessment Tool**
 
-## 1. Overview
+[![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](https://www.python.org/)
+[![AWS](https://img.shields.io/badge/Cloud-AWS-orange)](https://aws.amazon.com/)
+[![Testing](https://img.shields.io/badge/Tests-129%20passing-brightgreen)](https://pytest.org/)
 
 CloudGuard is a Python-based cloud security assessment tool designed to identify network exposure risks and evaluate the security posture of AWS environments.
 
 It analyzes security groups and network interfaces, detects potentially dangerous network configurations, assigns risk scores, and generates security assessment reports in JSON and CSV formats.
 
-CloudGuard supports two operating modes:
+## Key Features
 
-- **Simulation mode:** Uses simulated cloud resources to demonstrate and test security analysis without requiring an AWS account.
-- **AWS mode:** Collects security group and network interface information from an AWS environment using Boto3.
-
-## 2. Key Features
-
-### Network security analysis
+### Network Security Analysis
 - Detects publicly accessible SSH, RDP, MySQL, PostgreSQL, MSSQL, and MongoDB services.
 - Identifies unrestricted ingress and egress traffic.
 - Detects broad public TCP and UDP port ranges.
@@ -24,7 +21,7 @@ CloudGuard supports two operating modes:
 - Identifies potentially exposed ICMP, GRE, ESP, and AH protocols.
 - Provides informational findings for public HTTP and HTTPS exposure.
 
-### Risk assessment
+### Risk Assessment
 - Classifies findings by severity.
 - Assigns risk scores.
 - Considers asset criticality when assessing risk.
@@ -33,20 +30,20 @@ CloudGuard supports two operating modes:
 - Identifies potentially unused security groups.
 - Generates an overall security posture assessment.
 
-### Reporting
-- JSON security assessment reports.
-- CSV security assessment reports.
-- Findings categorized by severity.
-- Overall security posture summaries.
-
-### AWS integration
+### AWS Integration
 - AWS session management using Boto3.
 - AWS identity verification through STS.
 - Security group collection.
 - Network interface collection.
 - Support for paginated AWS resource collection.
 
-## 3. Architecture
+### Reporting
+- JSON security assessment reports.
+- CSV security assessment reports.
+- Findings categorized by severity.
+- Overall security posture summaries.
+
+## Architecture
 
 CloudGuard follows a modular architecture that separates resource collection, security analysis, risk assessment, and reporting.
 
@@ -70,7 +67,7 @@ flowchart TD
     M --> N
 ```
 
-### Main modules
+### Main Modules
 
 | Module | Responsibility |
 |---|---|
@@ -84,18 +81,17 @@ flowchart TD
 | `rules/` | Network rules, remediation, and risk scoring |
 | `main.py` | Application entry point and workflow orchestration |
 
-## 4. Technology Stack
+## Technology Stack
 
 - Python
 - Boto3
 - AWS EC2
 - AWS STS
 - Pytest
-- JSON
-- CSV
+- JSON and CSV
 - Git and GitHub
 
-## 5. Installation
+## Getting Started
 
 ### Prerequisites
 
@@ -103,28 +99,26 @@ flowchart TD
 - Git
 - PowerShell or another terminal
 
-### Clone the repository
+### 1. Clone the repository
 
 ```bash
-git clone <YOUR_GITHUB_REPOSITORY_URL>
+git clone https://github.com/TamaraZawadi/CloudGuard.git
 cd CloudGuard
 ```
 
-### Create a virtual environment
-
-Windows PowerShell:
+### 2. Create a virtual environment
 
 ```powershell
 python -m venv .venv
 ```
 
-### Activate the environment
+### 3. Activate the environment
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
 ```
 
-### Install dependencies
+### 4. Install dependencies
 
 ```powershell
 python -m pip install -e ".[dev]"
@@ -136,19 +130,17 @@ Alternatively:
 python -m pip install -r requirements.txt
 ```
 
-## 6. Usage
+## Usage
 
-### Simulation mode
+### Simulation Mode
 
-Simulation mode is the default and does not require AWS credentials.
-
-Run:
+Simulation mode is the default and does not require an AWS account or credentials.
 
 ```powershell
 python -m cloudguard.main
 ```
 
-### Select report format
+### Select Report Format
 
 Generate both JSON and CSV reports:
 
@@ -168,7 +160,7 @@ Generate only CSV:
 python -m cloudguard.main --format csv
 ```
 
-### Configure logging
+### Configure Logging
 
 CloudGuard supports five logging levels:
 
@@ -176,17 +168,11 @@ CloudGuard supports five logging levels:
 python -m cloudguard.main --log-level DEBUG
 ```
 
-Available levels:
+Available levels: `DEBUG`, `INFO`, `WARNING`, `ERROR`, and `CRITICAL`.
 
-- DEBUG
-- INFO
-- WARNING
-- ERROR
-- CRITICAL
+### AWS Mode
 
-### AWS mode
-
-AWS mode requires a valid AWS account, appropriate credentials, and permissions to describe the relevant EC2 resources and retrieve the caller identity through STS.
+AWS mode requires a valid AWS account, appropriate credentials, and permissions to describe relevant EC2 resources and retrieve caller identity through STS.
 
 Configure the environment:
 
@@ -209,7 +195,38 @@ python -m cloudguard.main --format both
 
 Use a dedicated AWS identity with least-privilege permissions. Never commit credentials or secrets to the repository.
 
-## 7. Generated Reports
+## Example Simulation Results
+
+A successful sample simulation produced the following findings:
+
+| Severity | Finding |
+|---|---|
+| HIGH | SSH exposed to the internet |
+| INFORMATIONAL | Public HTTPS service |
+| MEDIUM | Overly permissive public port range |
+| MEDIUM | Unrestricted outbound traffic |
+| HIGH | SNMP exposed to the internet |
+| LOW | Unused security group |
+
+Sample security posture summary:
+
+```text
+Security groups assessed: 4
+Total findings: 6
+
+Critical: 0
+High: 2
+Medium: 2
+Low: 1
+Informational: 1
+
+Average risk score: 6.6/10
+Overall security posture: HIGH RISK
+```
+
+**Note:** These are simulated sample results, not findings from a live AWS environment.
+
+## Generated Reports
 
 CloudGuard generates reports in the `reports/` directory.
 
@@ -220,7 +237,7 @@ CloudGuard generates reports in the `reports/` directory.
 
 The application also displays a scan summary and overall security posture in the terminal.
 
-## 8. Testing
+## Testing
 
 CloudGuard uses Pytest for automated testing.
 
@@ -230,22 +247,23 @@ Run the complete test suite:
 python -m pytest
 ```
 
-The project currently has **129 passing automated tests**.
+**Current test status: 129 passing tests.**
 
-The tests cover configuration, CLI arguments, collectors, AWS integration behavior using test doubles, network analysis, risk scoring, reporting, and application workflow error handling.
+Tests cover configuration, CLI arguments, collectors, AWS integration behavior using test doubles, network analysis, risk scoring, reporting, and application workflow error handling.
 
 Simulated and mocked tests do not replace validation against a real AWS environment.
 
-## 9. Limitations
+## Limitations
 
 - Simulation mode uses sample resources rather than live AWS infrastructure.
 - AWS mode requires valid AWS credentials and appropriate IAM permissions.
+- Live AWS environment validation has not yet been completed.
 - Network exposure findings identify potentially risky configurations; they do not establish that a service is exploitable.
 - Protocol and service detection is based on network rule characteristics and does not prove that a vulnerable service is running.
 - Unused security group detection is based on the collected resource inventory and does not establish that a group is safe to delete.
 - Risk scores are assessment indicators, not guarantees of actual compromise.
 
-## 10. Future Improvements
+## Future Improvements
 
 Potential areas for further development include:
 
@@ -257,11 +275,13 @@ Potential areas for further development include:
 - Continuous security monitoring.
 - CI/CD integration.
 
-## 11. Project Status
+## Project Status
 
-CloudGuard has completed its core network security analysis, AWS collection architecture, risk assessment, reporting, and automated testing stages.
+Core development and the nine-phase development roadmap are complete.
 
-Production-readiness improvements are ongoing.
+CloudGuard currently includes network security analysis, AWS collection architecture, risk assessment, reporting, automated tests, configuration validation, error handling, and documentation.
+
+Live AWS validation and additional enhancements remain future work.
 
 ---
 
